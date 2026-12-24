@@ -1,8 +1,10 @@
 package com.kishore.telugujarvis
 
+import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.net.Uri
 
 class TeluguCommandRouter(private val context: Context) {
 
@@ -21,7 +23,7 @@ class TeluguCommandRouter(private val context: Context) {
         "com.idfcfirstbank.optimus"
     )
 
-    // Allowed apps from your screenshots (English/Tenglish + Telugu script aliases)
+    // Allowed apps (English/Tenglish + Telugu script aliases & common variations)
     private val appAliases = mapOf(
         // --- Core & System ---
         "settings" to "com.android.settings",
@@ -92,6 +94,8 @@ class TeluguCommandRouter(private val context: Context) {
         // --- Social, Chat & AI ---
         "whatsapp" to "com.whatsapp",
         "వాట్సాప్" to "com.whatsapp",
+        "వాట్సప్" to "com.whatsapp",
+        "వాట్సాప్స్" to "com.whatsapp",
         "instagram" to "com.instagram.android",
         "ఇన్స్టాగ్రామ్" to "com.instagram.android",
         "insta" to "com.instagram.android",
@@ -113,6 +117,7 @@ class TeluguCommandRouter(private val context: Context) {
         // --- Video, Streaming & Music ---
         "youtube" to "com.google.android.youtube",
         "యూట్యూబ్" to "com.google.android.youtube",
+        "యూట్యుబ్" to "com.google.android.youtube",
         "yt music" to "com.google.android.apps.youtube.music",
         "యూట్యూబ్ మ్యూజిక్" to "com.google.android.apps.youtube.music",
         "yt studio" to "com.google.android.apps.youtube.creator",
@@ -164,6 +169,8 @@ class TeluguCommandRouter(private val context: Context) {
         // --- Games, Sports & Utilities ---
         "bgmi" to "com.pubg.imobile",
         "బిజిఎంఐ" to "com.pubg.imobile",
+        "బి జి ఎం ఐ" to "com.pubg.imobile",
+        "బీజీఎంఐ" to "com.pubg.imobile",
         "crex" to "com.crex.cricket",
         "క్రెక్స్" to "com.crex.cricket",
         "airtel" to "com.myairtelapp",
@@ -223,6 +230,73 @@ class TeluguCommandRouter(private val context: Context) {
             return "Locked screen"
         }
 
+        // 2.5 YouTube Search / Open by YouTuber name
+        if ((text.contains("youtube") || text.contains("యూట్యూబ్") || text.contains("యూట్యుబ్")) &&
+            (text.contains("search") || text.contains("సెర్చ్") || text.contains("play") ||
+             text.contains("ప్లే") || text.contains("వీడియో") || text.contains("video") ||
+             text.contains("లో") || text.contains("lo"))
+        ) {
+            val query = text
+                .replace("youtube", "")
+                .replace("యూట్యూబ్", "")
+                .replace("యూట్యుబ్", "")
+                .replace("search", "")
+                .replace("సెర్చ్", "")
+                .replace("play", "")
+                .replace("ప్లే", "")
+                .replace("video", "")
+                .replace("వీడియో", "")
+                .replace("open", "")
+                .replace("ఓపెన్", "")
+                .replace("చెయ్యండి", "")
+                .replace("చెయ్యి", "")
+                .replace("చెయ్", "")
+                .replace("cheyi", "")
+                .replace("chey", "")
+                .replace("లో", "")
+                .replace("lo", "")
+                .trim()
+
+            if (query.isNotEmpty()) {
+                return openYouTubeSearch(query)
+            }
+        }
+
+        // 2.6 WhatsApp Message (supports direct 10-digit number or general message text)
+        if ((text.contains("whatsapp") || text.contains("వాట్సాప్") || text.contains("వాట్సప్")) &&
+            (text.contains("message") || text.contains("msg") || text.contains("మెసేజ్") ||
+             text.contains("పంపు") || text.contains("send"))
+        ) {
+            val cleanMsg = text
+                .replace("whatsapp", "")
+                .replace("వాట్సాప్", "")
+                .replace("వాట్సప్", "")
+                .replace("message", "")
+                .replace("msg", "")
+                .replace("మెసేజ్", "")
+                .replace("పంపు", "")
+                .replace("send", "")
+                .replace("చెయ్యండి", "")
+                .replace("చెయ్యి", "")
+                .replace("చెయ్", "")
+                .replace("cheyi", "")
+                .replace("chey", "")
+                .replace("అని", "")
+                .replace("ani", "")
+                .replace("లో", "")
+                .replace("lo", "")
+                .trim()
+
+            val numberMatch = Regex("\\b\\d{10}\\b").find(cleanMsg.replace(" ", ""))
+            if (numberMatch != null) {
+                val phone = "91${numberMatch.value}"
+                val messageBody = cleanMsg.replace(numberMatch.value, "").trim().ifEmpty { "Hi" }
+                return sendWhatsAppMessage(phone, messageBody)
+            } else if (cleanMsg.isNotEmpty()) {
+                return openWhatsAppWithText(cleanMsg)
+            }
+        }
+
         // 3. Open App (checks aliases first, then dynamically searches non-blocked installed apps)
         if (text.contains("ఓపెన్") || text.contains("తెరు") || text.contains("open")) {
             for ((alias, pkg) in appAliases) {
@@ -234,7 +308,10 @@ class TeluguCommandRouter(private val context: Context) {
             val cleanQuery = text
                 .replace("ఓపెన్", "")
                 .replace("తెరు", "")
+                .replace("చెయ్యండి", "")
+                .replace("చెయ్యి", "")
                 .replace("చెయ్", "")
+                .replace("cheyi", "")
                 .replace("chey", "")
                 .replace("open", "")
                 .trim()
@@ -248,6 +325,56 @@ class TeluguCommandRouter(private val context: Context) {
         }
 
         return "Heard: $rawText (no matching command yet)"
+    }
+
+    private fun openYouTubeSearch(query: String): String {
+        return try {
+            val intent = Intent(Intent.ACTION_SEARCH).apply {
+                setPackage("com.google.android.youtube")
+                putExtra(SearchManager.QUERY, query)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            "Searching YouTube for: $query"
+        } catch (e: Exception) {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(query)}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(webIntent)
+            "Opening YouTube search: $query"
+        }
+    }
+
+    private fun sendWhatsAppMessage(phoneWithCountryCode: String, message: String): String {
+        return try {
+            val url = "https://api.whatsapp.com/send?phone=$phoneWithCountryCode&text=${Uri.encode(message)}"
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                setPackage("com.whatsapp")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            "Opening WhatsApp chat with message: $message"
+        } catch (e: Exception) {
+            "Could not open WhatsApp"
+        }
+    }
+
+    private fun openWhatsAppWithText(message: String): String {
+        return try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                setPackage("com.whatsapp")
+                putExtra(Intent.EXTRA_TEXT, message)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            "Choose a contact in WhatsApp to send: $message"
+        } catch (e: Exception) {
+            "Could not open WhatsApp"
+        }
     }
 
     private fun launchPackage(pkg: String): Boolean {
