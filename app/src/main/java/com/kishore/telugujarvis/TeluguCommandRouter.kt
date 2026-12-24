@@ -10,7 +10,6 @@ class TeluguCommandRouter(private val context: Context) {
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
-    // Blocked payment, banking & finance packages (won't open even by dynamic search)
     private val blockedPackages = setOf(
         "com.phonepe.app",
         "com.google.android.apps.nbu.paisa.user",
@@ -23,7 +22,6 @@ class TeluguCommandRouter(private val context: Context) {
         "com.idfcfirstbank.optimus"
     )
 
-    // Allowed apps (English/Tenglish + Telugu script aliases & common variations)
     private val appAliases = mapOf(
         // --- Core & System ---
         "settings" to "com.android.settings",
@@ -189,17 +187,25 @@ class TeluguCommandRouter(private val context: Context) {
     )
 
     fun handle(rawText: String): String {
-        val text = rawText.lowercase().trim()
+        val text = rawText
+            .replace("\u200B", "")
+            .replace("\u200C", "")
+            .replace("\u200D", "")
+            .replace("\uFEFF", "")
+            .lowercase()
+            .trim()
 
         // 1. Volume controls
         if (text.contains("వాల్యూమ్ పెంచు") || text.contains("సౌండ్ పెంచు") ||
-            text.contains("volume up") || text.contains("sound penchu")) {
+            text.contains("volume up") || text.contains("sound penchu")
+        ) {
             audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
             return "Increased volume"
         }
 
         if (text.contains("వాల్యూమ్ తగ్గించు") || text.contains("సౌండ్ తగ్గించు") ||
-            text.contains("volume down") || text.contains("sound tagginchu")) {
+            text.contains("volume down") || text.contains("sound tagginchu")
+        ) {
             audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
             return "Decreased volume"
         }
@@ -233,8 +239,8 @@ class TeluguCommandRouter(private val context: Context) {
         // 2.5 YouTube Search / Open by YouTuber name
         if ((text.contains("youtube") || text.contains("యూట్యూబ్") || text.contains("యూట్యుబ్")) &&
             (text.contains("search") || text.contains("సెర్చ్") || text.contains("play") ||
-             text.contains("ప్లే") || text.contains("వీడియో") || text.contains("video") ||
-             text.contains("లో") || text.contains("lo"))
+                text.contains("ప్లే") || text.contains("వీడియో") || text.contains("video") ||
+                text.contains("లో") || text.contains("lo"))
         ) {
             val query = text
                 .replace("youtube", "")
@@ -262,10 +268,10 @@ class TeluguCommandRouter(private val context: Context) {
             }
         }
 
-        // 2.6 WhatsApp Message (supports direct 10-digit number or general message text)
+        // 2.6 WhatsApp Message (10-digit number or general text picker)
         if ((text.contains("whatsapp") || text.contains("వాట్సాప్") || text.contains("వాట్సప్")) &&
             (text.contains("message") || text.contains("msg") || text.contains("మెసేజ్") ||
-             text.contains("పంపు") || text.contains("send"))
+                text.contains("పంపు") || text.contains("send"))
         ) {
             val cleanMsg = text
                 .replace("whatsapp", "")
@@ -297,11 +303,15 @@ class TeluguCommandRouter(private val context: Context) {
             }
         }
 
-        // 3. Open App (checks aliases first, then dynamically searches non-blocked installed apps)
+        // 3. Open App (checks aliases first, then dynamically searches installed apps)
         if (text.contains("ఓపెన్") || text.contains("తెరు") || text.contains("open")) {
             for ((alias, pkg) in appAliases) {
                 if (text.contains(alias)) {
-                    if (launchPackage(pkg)) return "Opening $alias"
+                    return if (launchPackage(pkg)) {
+                        "Opening $alias"
+                    } else {
+                        "Matched $alias ($pkg), but Android could not launch it"
+                    }
                 }
             }
 
