@@ -76,7 +76,6 @@ class JarvisListeningService : Service() {
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
-                    // Restart listening after a short delay on silence or transient errors
                     scheduleRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1200L else 500L)
                 }
 
